@@ -163,7 +163,7 @@ const TUN_SETS = {
     {id: 'b6', label: 'Bass · 6 strings', img: 'tuner_bass6.jpg', h: 762, s: [
       ['B', 0, 23, 'L', 386, 283], ['E', 1, 28, 'L', 251, 308], ['A', 1, 33, 'L', 122, 314], ['D', 2, 38, 'R', 122, 889], ['G', 2, 43, 'R', 251, 894], ['C', 3, 48, 'R', 386, 917]]}],
   uke: [{id: 'std', label: 'Ukulele · Standard (G C E A)', img: 'tuner_uke.jpg', h: 752, s: [
-    ['G', 4, 67, 'L', 340, 327], ['C', 4, 60, 'L', 166, 323], ['E', 4, 64, 'R', 166, 876], ['A', 4, 69, 'R', 340, 872]]}]}[TUN_INST] || null;
+    ['G', 4, 67, 'L', 340, 327], ['C', 4, 60, 'L', 166, 323], ['E', 4, 64, 'R', 166, 876], ['A', 4, 69, 'R', 340, 872]]}]}[TUN_INST] && null;   // afinador desactivado: todavía no está listo para publicar
 let TUN_SET = TUN_SETS ? TUN_SETS[0] : null;
 try { const k = localStorage.getItem('dm-tun-' + TUN_INST); if (k && TUN_SETS) TUN_SET = TUN_SETS.find(x => x.id === k) || TUN_SET; } catch (e) {}
 const TUN_NAME = {guitar: 'guitar', bass: 'bass', uke: 'ukulele'}[TUN_INST] || 'instrument';
