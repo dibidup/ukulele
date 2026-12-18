@@ -812,7 +812,7 @@ if (MODE !== 'bass') { let wasN = innerWidth < 700; addEventListener('resize', (
 
 
 
-window.ACT_CFG = {"book": "ukulele", "store": "pg-codes", "thumbs": "act/", "boxes": {"88": [71.5, 19.4, 11.1, 8.6], "103": [71.7, 17.6, 11.2, 8.5], "108": [71.5, 13.2, 11.1, 8.5], "114": [71.6, 21.3, 11.2, 8.5], "133": [71.5, 19.4, 11.1, 8.6]}, "open": ["c_first"], "ask": [{"sid": "c_progs", "ch": 10, "page": 88, "title": "Famous Chord Progressions"}, {"sid": "c_beyond", "ch": 11, "page": 103, "title": "Beyond First Position"}, {"sid": "c_improv", "ch": 12, "page": 108, "title": "Improvisation"}, {"sid": "c_melodies", "ch": 13, "page": 114, "title": "Famous Melodies"}, {"sid": "c_classic", "ch": 14, "page": 133, "title": "Classical Themes"}]};
+window.ACT_CFG = {"book": "ukulele", "store": "pg-codes", "thumbs": "act/", "boxes": {"88": [71.5, 19.4, 11.1, 8.6], "103": [71.7, 17.6, 11.2, 8.5], "108": [71.5, 13.2, 11.1, 8.5], "114": [71.6, 21.3, 11.2, 8.5], "133": [71.5, 19.4, 11.1, 8.6]}, "open": [], "ask": [{"sid": "c_progs", "ch": 10, "page": 88, "title": "Famous Chord Progressions"}, {"sid": "c_beyond", "ch": 11, "page": 103, "title": "Beyond First Position"}, {"sid": "c_improv", "ch": 12, "page": 108, "title": "Improvisation"}, {"sid": "c_melodies", "ch": 13, "page": 114, "title": "Famous Melodies"}, {"sid": "c_classic", "ch": 14, "page": 133, "title": "Classical Themes"}], "legacyOpen": ["c_first"]};
 
 // ---------------- activación del libro (una sola vez por dispositivo) ----------------
 // El primer código fuera de la muestra no abre nada todavía: la app pide escanear (dentro de la app)
@@ -830,7 +830,7 @@ window.ACT_CFG = {"book": "ukulele", "store": "pg-codes", "thumbs": "act/", "box
   const free = sid => A.open.includes(sid);
   if (!st) { let had = false;                                // ¿ya usaba la app con el libro? (códigos guardados que no son de la muestra)
     try { const v = JSON.parse(localStorage.getItem(A.store) || '{}');
-      had = Array.isArray(v) ? v.some(t => { const s = sidOf(t); return !!s && !free(s); }) : Object.keys(v || {}).length > 0; } catch (e) {}
+      had = Array.isArray(v) ? v.some(t => { const s = sidOf(t); return !!s && !(A.legacyOpen || []).includes(s); }) : Object.keys(v || {}).some(k => !(A.legacyOpen || []).includes(k)); } catch (e) {}
     st = {done: had}; LS.set(KEY, st); }
   let SRC = 'link';                                          // 'scan' solo cuando el código entra por el escáner de la app
   window.ACT_SCANNED = t => { SRC = 'scan'; return handleCode(t, true); };
