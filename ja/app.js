@@ -897,7 +897,97 @@ if ('serviceWorker' in navigator && /^https:$/.test(location.protocol) && !/clau
 // guitarra: al girar el móvil, se recoloca la partitura (2 compases por línea en vertical)
 if (MODE !== 'bass') { let wasN = innerWidth < 700; addEventListener('resize', () => { const n = innerWidth < 700; if (n !== wasN && !playing && $('score')) { wasN = n; drawScore(); } }); }
 
-window.CAMSCAN_CFG = {onCode: t => handleCode(t)};
+window.ACT_CFG = {"book": "ukulele-ja", "store": "pg-codes", "thumbs": "act/", "boxes": {"46": [71.5, 13.2, 11.1, 8.5], "51": [71.6, 11.4, 11.2, 8.5], "58": [71.5, 15.1, 11.1, 8.5], "87": [71.6, 13.2, 11.2, 8.5], "101": [71.5, 12.3, 11.1, 8.5], "106": [71.5, 13.2, 11.1, 8.5], "113": [71.5, 15.1, 11.1, 8.5], "130": [71.5, 12.7, 11.1, 8.5]}, "open": [], "ask": [{"sid": "c_scales", "ch": 7, "page": 46, "title": "スケール"}, {"sid": "c_tech", "ch": 8, "page": 51, "title": "テクニック・トレーニング"}, {"sid": "c_styles", "ch": 9, "page": 58, "title": "スタイル"}, {"sid": "c_progs", "ch": 10, "page": 87, "title": "有名なコード進行"}, {"sid": "c_beyond", "ch": 11, "page": 101, "title": "ローポジションの先へ"}, {"sid": "c_improv", "ch": 12, "page": 106, "title": "アドリブ"}, {"sid": "c_melodies", "ch": 13, "page": 113, "title": "有名なメロディ"}, {"sid": "c_classic", "ch": 14, "page": 130, "title": "クラシックのテーマ"}], "legacyOpen": []};
+
+// ---------------- activación del libro (una sola vez por dispositivo) ----------------
+// El primer código fuera de la muestra no abre nada todavía: la app pide escanear (dentro de la app)
+// el código de una página concreta del libro, elegida al azar entre capítulos que no salen en la
+// vista previa de Amazon. Al escanearlo, se desbloquea todo. Quien ya tenía capítulos guardados
+// se da por activado, así que los clientes actuales no ven nada nuevo.
+(function () {
+  const A = window.ACT_CFG; if (!A) return;
+  const KEY = 'act-' + A.book, LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+  const RE = A.re ? new RegExp(A.re) : /(?:PG1|BG1|GG1|UK1|FS1)\.(\w+)\.([\w-]{16,})(?:\.L(\d))?/;
+  const sidOf = t => { let u = t || ''; try { u = decodeURIComponent(u); } catch (e) {} const m = RE.exec(u); return m ? m[1] : null; };
+  let st = LS.get(KEY, null);
+  const free = sid => A.open.includes(sid);
+  if (!st) { let had = false;                                // ¿ya usaba la app con el libro? (códigos guardados que no son de la muestra)
+    try { const v = JSON.parse(localStorage.getItem(A.store) || '{}');
+      had = Array.isArray(v) ? v.some(t => { const s = sidOf(t); return !!s && !(A.legacyOpen || []).includes(s); }) : Object.keys(v || {}).some(k => !(A.legacyOpen || []).includes(k)); } catch (e) {}
+    st = {done: had}; LS.set(KEY, st); }
+  let SRC = 'link';                                          // 'scan' solo cuando el código entra por el escáner de la app
+  window.ACT_SCANNED = t => { SRC = 'scan'; return handleCode(t, true); };
+  const fileIn = document.getElementById('cam');
+  if (fileIn) fileIn.addEventListener('change', () => { SRC = 'scan'; }, true);
+  const orig = handleCode;
+  handleCode = async function (txt, ...rest) {
+    const src = SRC; SRC = 'link';
+    const sid = sidOf(txt);
+    if (st.done || !sid || free(sid)) return orig(txt, ...rest);
+    // lectura: la página se pide de la misma edición (EE. UU. / Reino Unido) que el código abierto
+    if (!st.ask) { const pool = (A.pool && A.pools && A.pools[A.pool(sid)]) || A.ask; st.ask = pool[Math.floor(Math.random() * pool.length)]; LS.set(KEY, st); }
+    if (src === 'scan' && sid === st.ask.sid) {              // código pedido, escaneado con el libro delante
+      st.done = true; LS.set(KEY, st); close();
+      const pend = st.pending || []; delete st.pending; LS.set(KEY, st);
+      for (const p of pend) if (sidOf(p) !== sid) { try { await orig(p, true); } catch (e) {} }
+      const ok = await orig(txt, ...rest); toast('本のアクティベートが完了しました。お楽しみください！'); return ok;
+    }
+    if (sid !== st.ask.sid || src !== 'scan') { const p = st.pending || []; if (!p.some(x => sidOf(x) === sid)) p.push(txt); st.pending = p.slice(-6); LS.set(KEY, st); }
+    const wrong = src === 'scan' && sid !== st.ask.sid && !!st.shown; st.shown = true; LS.set(KEY, st); show(wrong); return false;
+  };
+  let ov = null;
+  function close() { if (ov) { ov.remove(); ov = null; } }
+  function show(wrong) {
+    close(); const q = st.ask, dir = A.thumbs || 'act/', img = typeof q.img === 'string' ? q.img : q.img !== false ? dir + 'p' + String(q.page).padStart(3, '0') + '.jpg' : '';
+    if (!document.getElementById('act-css')) { const s = document.createElement('style'); s.id = 'act-css';
+      s.textContent =
+        '#act-ov{position:fixed;inset:0;z-index:9998;background:rgba(8,7,6,.86);padding:14px;overflow:auto;display:flex}' +
+        '#act-box{background:var(--panel,#1e1c19);color:var(--fg,#f2eadb);border:1px solid var(--line,#34302a);border-radius:20px;max-width:520px;width:100%;margin:auto;padding:22px 20px 16px;box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:var(--body,system-ui)}' +
+        '#act-box .eb{font:700 12px/1 var(--body,system-ui);letter-spacing:.2em;text-transform:uppercase;color:var(--accent,#c9a25a);text-align:center}' +
+        '#act-box h2{font:700 34px/1 var(--display,system-ui);text-transform:uppercase;letter-spacing:.02em;margin:10px 0 16px;text-align:center}#act-box h2 span{display:block;color:var(--accent,#c9a25a);font-size:64px;line-height:.95;margin-top:2px}' +
+        '#act-wrong{background:#5a1f1a;color:#ffd9d2;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-weight:700;text-align:center}' +
+        '#act-vis{display:grid;grid-template-columns:150px 1fr;gap:16px;align-items:center;background:#15130f;border-radius:16px;padding:14px}' +
+        '#act-th{position:relative;border-radius:6px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.5);background:#fff;aspect-ratio:621/810}' +
+        '#act-th img{display:block;width:100%;height:100%}' +
+        '#act-th i{position:absolute;border:3px solid var(--accent,#c9a25a);border-radius:5px;box-shadow:0 0 0 3px rgba(201,162,90,.35);animation:actp 1.4s ease-in-out infinite}' +
+        '#act-th b{position:absolute;background:var(--accent,#c9a25a);color:#121110;font:700 10px/1 var(--body,system-ui);padding:4px 6px;border-radius:5px;white-space:nowrap}' +
+        '@keyframes actp{50%{box-shadow:0 0 0 7px rgba(201,162,90,.15)}}' +
+        '#act-pg small{display:block;color:var(--muted,#8f8676);font-size:14px;line-height:1.3}' +
+        '#act-pg strong{display:block;font:700 34px/1 var(--display,system-ui);color:var(--fg,#f2eadb);text-transform:uppercase;margin:6px 0 4px}#act-pg .tip{margin-top:10px;color:var(--accent,#c9a25a)}' +
+        '#act-steps{list-style:none;margin:16px 0 4px;padding:0;display:grid;gap:10px}' +
+        '#act-steps li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:center;font-size:16px;line-height:1.35}' +
+        '#act-steps li span{width:30px;height:30px;border-radius:50%;background:var(--accent,#c9a25a);color:#121110;font-weight:700;display:grid;place-items:center}' +
+        '#act-box .go{display:flex;align-items:center;justify-content:center;gap:10px;font:700 19px/1 var(--body,system-ui);padding:17px;border-radius:14px;border:0;background:var(--accent,#c9a25a);color:#121110;width:100%;margin-top:16px;cursor:pointer}' +
+        '#act-box .go svg{width:24px;height:24px;fill:currentColor}' +
+        '#act-box .lnk{display:block;margin:8px auto 0;background:none;border:0;color:var(--muted,#8f8676);font:500 14px var(--body,system-ui);padding:8px;cursor:pointer}' +
+        '#act-box .help{text-align:center;font-size:13px;color:var(--muted,#8f8676);margin:2px 0 0}' +
+        '@media (max-width:420px){#act-box{padding:18px 14px 12px}#act-vis{grid-template-columns:118px 1fr;gap:12px;padding:12px}#act-pg strong{font-size:28px}#act-box h2{font-size:28px;margin-bottom:12px}#act-box h2 span{font-size:54px}#act-steps li{font-size:15px}}';
+      document.head.appendChild(s); }
+    const B = q.box || (A.boxes || {})[q.page] || [71.7, 16, 11, 8.5], U = A.unit || 'Chapter';
+    const thumb = img ? '<div id="act-th"' + (A.aspect ? ' style="aspect-ratio:' + A.aspect + '"' : '') + '><img src="' + img + '" alt="本の' + q.page + 'ページ" onerror="this.parentNode.style.display=\'none\'">' +
+      '<i style="left:' + B[0] + '%;top:' + B[1] + '%;width:' + B[2] + '%;height:' + B[3] + '%"></i>' +
+      '<b style="right:' + Math.max(3, 100 - B[0] - B[2]) + '%;top:' + (B[1] + B[3] + 2) + '%">ここを読み取る</b></div>' : '';
+    ov = document.createElement('div'); ov.id = 'act-ov';
+    ov.innerHTML = '<div id="act-box" role="dialog" aria-label="本のアクティベート">' +
+      '<div class="eb">最初の一度だけ · 本のアクティベート</div><h2>読み取るページ<span>' + q.page + 'ページ</span></h2>' +
+      (wrong ? '<p id="act-wrong">別のページのコードです。' + q.page + 'ページを開いてください。</p>' : '') +
+      '<div id="act-vis">' + thumb + '<div id="act-pg"><small>' + q.page + 'ページは、この章の最初のページです</small><strong>第' + q.ch + '章</strong><small>' + q.title + '</small><small class="tip">コードはページ上部の金色の枠の中にあります。</small></div></div>' +
+      '<ol id="act-steps"><li><span>1</span><div>本の' + q.page + 'ページを開きます。</div></li>' +
+      '<li><span>2</span><div>下の<b>コードを読み取る</b>をタップします。</div></li>' +
+      '<li><span>3</span><div>金色の枠の中のコードにカメラを向けます。これで本のすべての章が使えるようになります。</div></li></ol>' +
+      '<button type="button" class="go" data-a="scan"><svg viewBox="0 0 24 24"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>コードを読み取る</button>' +
+      '<button type="button" class="lnk" data-a="later">あとで</button>' +
+      '<p class="help">この端末で一度だけ必要です。お問い合わせ：hello@dibidup.com</p></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'later') return close();
+      close(); if (window.camScanOpen) window.camScanOpen(); else if (fileIn) fileIn.click(); });
+  }
+})();
+
+window.CAMSCAN_CFG = {onCode: t => (window.ACT_SCANNED || handleCode)(t)};
 
 // ---------------- escáner con la cámara del ordenador ----------------
 // En móvil y tableta, «Scan a code» abre la cámara del sistema (foto) como siempre.
